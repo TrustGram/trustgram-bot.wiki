@@ -64,7 +64,7 @@ flowchart TD
     style J fill:#7f1d1d,color:#fff
     style M fill:#7f1d1d,color:#fff
     style N fill:#2d6a4f,color:#fff
-```text
+```
 
 ### Why Two-Stage HMAC?
 
