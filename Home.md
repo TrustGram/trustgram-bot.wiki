@@ -1,1 +1,88 @@
-Welcome to the trustgram-bot wiki!
+# TrustGram Bot — Wiki
+
+> **trustgram-bot** is the backend spine of the TrustGram end-to-end encrypted messenger.
+> It is a **Zero-Trust Key Server and Encrypted Message Relay** built with FastAPI and aiogram.
+> The server stores only ciphertext — it never sees plaintext or private keys.
+
+---
+
+## Quick Links
+
+| Topic | Description |
+| --- | --- |
+| [Project Overview](Project-Overview) | What TrustGram is and how the three repos fit together |
+| [Architecture](Architecture) | System diagram, request flow, and component roles |
+| [Getting Started](Getting-Started) | Clone → install → configure → run in under 5 minutes |
+| [Configuration Reference](Configuration-Reference) | Every environment variable explained |
+| [API Reference](API-Reference) | All REST endpoints with request/response schemas |
+| [Database Schema](Database-Schema) | ORM models, table relationships, and ER diagram |
+| [Security Model](Security-Model) | Zero-trust design, Telegram initData auth, HMAC validation |
+| [Cryptography](Cryptography) | X3DH, Double Ratchet, ECDH P-256, AES-256-GCM |
+| [Testing Guide](Testing-Guide) | Unit tests, integration tests, coverage, fixtures |
+| [Deployment](Deployment) | Render hosting, webhook setup, environment configuration |
+| [Development Guide](Development-Guide) | Project structure, local workflow, debug mode |
+| [Roadmap](Roadmap) | Planned features and future improvements |
+
+---
+
+## Repository Map
+
+```mermaid
+graph TD
+    ROOT["trustgram-bot/"]
+
+    ROOT --> APP["app/"]
+    ROOT --> TESTS["tests/"]
+    ROOT --> CFG_FILES["Config files"]
+
+    APP --> MAIN["main.py — FastAPI entry point"]
+    APP --> API["api/v1/ — REST endpoints"]
+    APP --> BOT["bot/ — aiogram dispatcher"]
+    APP --> CORE["core/ — config · database · security"]
+    APP --> MODELS["models/ — SQLAlchemy ORM"]
+    APP --> SCHEMAS["schemas/ — Pydantic v2"]
+
+    API --> AROUTER["router.py"]
+    API --> AAUTH["auth.py"]
+    API --> AKEYS["keys.py"]
+    API --> ACHAT["chat.py"]
+
+    TESTS --> UNIT["unit/ — security · schemas · database · bot"]
+    TESTS --> INTEG["integration/ — full HTTP lifecycle"]
+
+    CFG_FILES --> ENV[".env / .env.example"]
+    CFG_FILES --> PYTEST["pytest.ini"]
+    CFG_FILES --> COV[".coveragerc"]
+    CFG_FILES --> REQ["requirements*.txt"]
+```
+
+---
+
+## Technology Stack
+
+| Layer | Technology | Version |
+| ----- | ---------- | ------- |
+| API Framework | [FastAPI](https://fastapi.tiangolo.com/) | ≥ 0.115 |
+| ASGI Server | [Uvicorn](https://www.uvicorn.org/) | ≥ 0.34 |
+| Telegram Bot | [aiogram](https://docs.aiogram.dev/) | ≥ 3.16 |
+| ORM | [SQLAlchemy (async)](https://www.sqlalchemy.org/) | ≥ 2.0 |
+| Database (dev) | SQLite + aiosqlite | ≥ 0.21 |
+| Database (prod) | PostgreSQL (planned) | — |
+| Validation | [Pydantic v2](https://docs.pydantic.dev/) | ≥ 2.10 |
+| Config | [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) | ≥ 2.7 |
+| Testing | pytest + pytest-asyncio + httpx | — |
+| Hosting | [Render](https://render.com/) | — |
+
+---
+
+## Key Design Principles
+
+- 🔒 **Zero-Trust** — The server never decrypts anything; all crypto is client-side.
+- 🔑 **Keys Never Leave the Device** — Private keys live in the browser's IndexedDB only.
+- 🏛️ **Minimal Surface** — Endpoints do exactly what is needed: store, relay, delete.
+- 🧪 **Fully Tested** — Every endpoint and security path is covered by automated tests.
+- ⚡ **Async Throughout** — FastAPI + SQLAlchemy async + aiogram = no blocking I/O.
+
+---
+
+*Wiki maintained alongside the codebase. When you change the code, update the relevant wiki page.*
