@@ -247,6 +247,23 @@ gitGraph
 
 ---
 
+## Manual API Testing
+
+When testing endpoints via Swagger UI or `curl`, you must provide a valid `X-Init-Data` header. Since the `DEBUG` auth bypass is no longer available, use the provided utility script.
+
+### Using the Auth Generator
+
+1. Run the script to get a signed header:
+   ```bash
+   python scripts/gen_auth.py --user-id 12345 --username dev_user
+   ```
+2. Copy the resulting string.
+3. In Swagger UI (`/docs`), paste it into the `X-Init-Data` field for the desired endpoint.
+
+For more details, see the [CLI Auth Generator](CLI-Auth-Generator) documentation.
+
+---
+
 ## Related Pages
 
 - [Getting Started](Getting-Started) — first-time setup

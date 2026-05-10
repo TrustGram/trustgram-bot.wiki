@@ -21,6 +21,7 @@
 | [Testing Guide](Testing-Guide) | Unit tests, integration tests, coverage, fixtures |
 | [Deployment](Deployment) | Render hosting, webhook setup, environment configuration |
 | [Development Guide](Development-Guide) | Project structure and local workflow |
+| [CLI Auth Generator](CLI-Auth-Generator) | Utility for generating valid auth headers for testing |
 | [Roadmap](Roadmap) | Planned features and future improvements |
 
 ---
