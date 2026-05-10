@@ -20,7 +20,7 @@
 | [Cryptography](Cryptography) | X3DH, Double Ratchet, ECDH P-256, AES-256-GCM |
 | [Testing Guide](Testing-Guide) | Unit tests, integration tests, coverage, fixtures |
 | [Deployment](Deployment) | Render hosting, webhook setup, environment configuration |
-| [Development Guide](Development-Guide) | Project structure, local workflow, debug mode |
+| [Development Guide](Development-Guide) | Project structure and local workflow |
 | [Roadmap](Roadmap) | Planned features and future improvements |
 
 ---

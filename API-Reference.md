@@ -4,7 +4,7 @@ Base URL (local): `http://127.0.0.1:8000`
 
 Base URL (production): `https://trustgram-bot.onrender.com`
 
-All endpoints under `/api/v1/` require a valid `X-Init-Data` header containing the Telegram Mini App `initData` string, **except** when `DEBUG=true` (see [Security Model](Security-Model)).
+All endpoints under `/api/v1/` require a valid `X-Init-Data` header containing the Telegram Mini App `initData` string.
 
 Interactive documentation is available at `/docs` (Swagger UI) and `/redoc` (ReDoc).
 
@@ -58,7 +58,7 @@ Liveness probe for Render / load-balancers. No authentication required.
 
 ### `GET /api/v1/auth/me`
 
-Returns the Telegram user data extracted from the `X-Init-Data` header (or the mock user in debug mode). Useful for verifying the authentication pipeline is working.
+Returns the Telegram user data extracted from the `X-Init-Data` header. Useful for verifying the authentication pipeline is working.
 
 **Headers:**
 

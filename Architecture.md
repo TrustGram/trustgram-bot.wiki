@@ -112,18 +112,17 @@ sequenceDiagram
 
 ## Request Authentication Flow
 
-Every API endpoint (except `/health`) requires a valid Telegram `initData` token in the `X-Init-Data` header.
+All endpoints under `/api/v1/` require a valid `X-Init-Data` header containing the Telegram Mini App `initData` string.
 
 ```mermaid
 flowchart TD
     A([Client Request]) --> B{get_current_user\ndependency}
 
-    B --> C{DEBUG=true\nAND no header?}
-    C -->|Yes| D[/"Return mock user\nid: 12345678"/]
+    B --> C{Has X-Init-Data?}
+    C -->|No| D[HTTP 403 Forbidden]
+    C -->|Yes| E[Validate HMAC Signature]
 
-    C -->|No| E{X-Init-Data\nheader present?}
-    E -->|No| F[HTTP 403\nMissing X-Init-Data header]
-
+    E -->|No| F[HTTP 403\nInvalid initData signature]
     E -->|Yes| G[_validate_init_data]
     G --> G1[Parse query string]
     G1 --> G2[Extract + remove hash field]
@@ -137,8 +136,8 @@ flowchart TD
     J -->|No| K[HTTP 403\nNo user payload in initData]
     J -->|Yes| L[/"Return parsed\nuser dict"/]
 
-    style D fill:#2d6a4f,color:#fff
     style L fill:#2d6a4f,color:#fff
+    style D fill:#7f1d1d,color:#fff
     style F fill:#7f1d1d,color:#fff
     style I fill:#7f1d1d,color:#fff
     style K fill:#7f1d1d,color:#fff

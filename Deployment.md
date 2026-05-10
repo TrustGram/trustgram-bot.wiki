@@ -76,7 +76,6 @@ Set these in the Render dashboard under **Environment → Environment Variables*
 | `BOT_TOKEN` | Your Telegram bot token from [@BotFather](https://t.me/BotFather) |
 | `WEBAPP_URL` | `https://trustgram-ui.pages.dev` |
 | `DATABASE_URL` | Omit for SQLite, or set PostgreSQL URL for production |
-| `DEBUG` | `false` (never `true` in production) |
 
 > ⚠️ Variables set in the Render dashboard **always override** any `.env` file. Never commit secrets to source control.
 

@@ -97,33 +97,18 @@ uvicorn app.main:app --reload
 - Swagger UI: <http://127.0.0.1:8000/docs>
 - ReDoc: <http://127.0.0.1:8000/redoc>
 
-With `DEBUG=true` in `.env`, the `X-Init-Data` header is optional — use Swagger UI to test all endpoints without a real Telegram session.
+To test endpoints under `/api/v1/`, you must provide a valid `X-Init-Data` header from a Telegram Mini App.
 
 ### 3. Run Tests Continuously
 
 ```bash
 # Windows PowerShell
-$env:BOT_TOKEN="mock_token"; pytest tests -v --tb=short
+pytest tests -v --tb=short
 ```
 
 ---
 
-## Debug Mode
-
-Set `DEBUG=true` in `.env` to enable:
-
-| Feature | Behaviour |
-| --- | --- |
-| SQL logging | SQLAlchemy prints every query to stdout |
-| Auth bypass | Missing `X-Init-Data` returns mock user (ID: 12345678) |
-
-> ⚠️ Never commit `DEBUG=true`. Always verify `DEBUG=false` before deploying.
-
----
-
 ## Adding a New API Endpoint
-
-Follow these steps to add a new endpoint correctly:
 
 ```mermaid
 flowchart TD

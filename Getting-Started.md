@@ -13,8 +13,6 @@ This guide walks you from zero to a fully running local instance of `trustgram-b
 | Telegram Bot Token | — | Create via [@BotFather](https://t.me/BotFather) |
 | Mini App URL | — | `trustgram-ui` deployment URL (or `localhost` for dev) |
 
-> **Note:** If you only want to run the API server locally without a real Telegram bot, see [Local Testing Bypass](#local-testing-bypass) below.
-
 ---
 
 ## Setup Flow
@@ -104,7 +102,6 @@ WEBAPP_URL=https://your-mini-app-url.com
 DATABASE_URL=sqlite+aiosqlite:///./trustgram.db
 
 # ── Debug (optional) ──────────────────────────────────────────
-DEBUG=false
 ```
 
 See [Configuration Reference](Configuration-Reference) for full details on every variable.
@@ -156,21 +153,6 @@ With the server running, open your browser:
 Both are auto-generated from the FastAPI route definitions. Use Swagger UI to call endpoints interactively.
 
 ---
-
-## Local Testing Bypass
-
-When `DEBUG=true` is set in `.env`, the `X-Init-Data` authentication header is **optional**. If the header is missing, the server automatically uses a **mock user** with ID `12345678`.
-
-This lets you:
-
-- Test all API endpoints via Swagger UI without a real Telegram session.
-- Run integration tests without a real bot token (the test suite always uses this path).
-
-To enable:
-
-```env
-DEBUG=true
-```
 
 Then in Swagger UI, leave the `X-Init-Data` header empty and all endpoints will respond as the mock user.
 

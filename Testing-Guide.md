@@ -205,8 +205,7 @@ Tests `app/core/security.py` in isolation using `unittest.mock.patch` to control
 | `test_missing_hash_raises_403` | No `hash` field → `HTTP 403` |
 | `test_invalid_hash_raises_403` | Tampered hash → `HTTP 403` |
 | `test_missing_user_field_raises_403` | Valid HMAC but no `user` field → `HTTP 403` |
-| `test_debug_mode_no_header_returns_mock` | `DEBUG=true` + no header → mock user |
-| `test_production_no_header_raises_403` | `DEBUG=false` + no header → `HTTP 403` |
+| `test_no_header_raises_403` | No header → `HTTP 403` |
 | `test_valid_header_delegates_to_validate` | Valid header in production → calls `_validate_init_data` |
 
 ### `test_schemas.py`

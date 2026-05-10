@@ -11,7 +11,6 @@ All configuration is loaded from environment variables at startup using `pydanti
 | `BOT_TOKEN` | ✅ Yes | — | Telegram bot token from [@BotFather](https://t.me/BotFather) |
 | `WEBAPP_URL` | ✅ Yes | — | Public URL of the TrustGram Mini App (`trustgram-ui`) |
 | `DATABASE_URL` | ❌ No | `sqlite+aiosqlite:///./trustgram.db` | SQLAlchemy async database URL |
-| `DEBUG` | ❌ No | `false` | Enables debug mode (SQL logging + auth bypass) |
 | `API_V1_PREFIX` | ❌ No | `/api/v1` | URL prefix for all v1 API routes |
 | `PROJECT_NAME` | ❌ No | `TrustGram` | Service name returned by `/health` and shown in OpenAPI docs |
 
@@ -55,15 +54,6 @@ An [SQLAlchemy async-compatible](https://docs.sqlalchemy.org/en/20/orm/extension
 
 The SQLite file is created automatically in the project root on first startup.
 
-### `DEBUG`
-
-When set to `true`:
-
-- SQLAlchemy prints every SQL statement to stdout (`echo=True`).
-- The `X-Init-Data` header becomes **optional** — missing header returns a mock user (ID `12345678`).
-
-> ⚠️ **`DEBUG=true` disables authentication.** Never use it in production.
-
 ---
 
 ## `.env.example`
@@ -78,8 +68,6 @@ WEBAPP_URL=https://your-mini-app-url.com
 # ── Database ──────────────────────────────────────────────────
 DATABASE_URL=sqlite+aiosqlite:///./trustgram.db
 
-# ── Debug ─────────────────────────────────────────────────────
-DEBUG=false
 ```
 
 Copy it and fill in your values:
@@ -107,7 +95,6 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./trustgram.db"
     api_v1_prefix: str = "/api/v1"
     project_name: str = "TrustGram"
-    debug: bool = False
 
 settings = Settings()
 ```

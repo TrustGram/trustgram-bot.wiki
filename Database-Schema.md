@@ -109,7 +109,7 @@ Encrypted message blobs sitting in a recipient's inbox. The server treats `encry
 ## Database Module (`app/core/database.py`)
 
 ```python
-engine = create_async_engine(settings.database_url, echo=settings.debug, future=True)
+engine = create_async_engine(settings.database_url, future=True)
 
 async_session_factory = async_sessionmaker(
     bind=engine, class_=AsyncSession, expire_on_commit=False

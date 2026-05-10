@@ -19,7 +19,7 @@ The MVP is a functional **Zero-Trust Key Server and Encrypted Message Relay** wi
 - ✅ Full automated test suite (unit + integration, 100% branch coverage target)
 - ✅ Render hosting with automatic deployment from `main`
 - ✅ FastAPI interactive docs (Swagger UI + ReDoc)
-- ✅ Debug mode for frontend-free local testing
+- ✅ Telegram authentication integration
 
 ---
 

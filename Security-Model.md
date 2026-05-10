@@ -110,26 +110,6 @@ This means:
 
 ---
 
-## Debug Mode
-
-When `DEBUG=true` is set in the environment, the `get_current_user` dependency short-circuits:
-
-```python
-if settings.debug and not x_init_data:
-    return {
-        "id": 12345678,
-        "first_name": "Test",
-        "username": "test_user",
-        ...
-    }
-```
-
-This allows local API testing via Swagger UI without a real Telegram session. The test suite uses this path exclusively.
-
-> ⚠️ **`DEBUG=true` completely disables authentication.** It must never be enabled in production. The Render environment variables dashboard should have `DEBUG=false` (or the variable omitted entirely).
-
----
-
 ## Zero-Trust Architecture
 
 The term **zero-trust** here means the server is designed to be safe even if fully compromised.
@@ -195,4 +175,4 @@ All production traffic runs over TLS — enforced by Render. The `X-Init-Data` h
 - [Architecture](Architecture) — request authentication flow diagram
 - [Cryptography](Cryptography) — why the server cannot decrypt even in theory
 - [API Reference](API-Reference) — which endpoints require auth
-- [Configuration Reference](Configuration-Reference) — `DEBUG` and `BOT_TOKEN` settings
+- [Configuration Reference](Configuration-Reference) — Environment variables configuration
