@@ -97,7 +97,11 @@ uvicorn app.main:app --reload
 - Swagger UI: <http://127.0.0.1:8000/docs>
 - ReDoc: <http://127.0.0.1:8000/redoc>
 
-To test endpoints under `/api/v1/`, you must provide a valid `X-Init-Data` header from a Telegram Mini App.
+Docs are **always accessible with no key** when `ENVIRONMENT=development` (the default).
+
+In production (`ENVIRONMENT=production`) the same URLs return **404** unless you pass the `X-Docs-Key` header with the value of `DOCS_API_KEY`. See [Configuration Reference](Configuration-Reference#docs_api_key) for details.
+
+To test endpoints under `/api/v1/`, you must also provide a valid `X-Init-Data` header from a Telegram Mini App.
 
 ### 3. Run Tests Continuously
 
@@ -254,9 +258,11 @@ When testing endpoints via Swagger UI or `curl`, you must provide a valid `X-Ini
 ### Using the Auth Generator
 
 1. Run the script to get a signed header:
+
    ```bash
    python scripts/gen_auth.py --user-id 12345 --username dev_user
    ```
+
 2. Copy the resulting string.
 3. In Swagger UI (`/docs`), paste it into the `X-Init-Data` field for the desired endpoint.
 

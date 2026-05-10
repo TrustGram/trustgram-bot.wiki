@@ -11,11 +11,13 @@ Since the `DEBUG` mode (which previously bypassed authentication) has been remov
 The script is located at `scripts/gen_auth.py`. It requires the `BOT_TOKEN` to be present in your `.env` file.
 
 ### Basic Command
+
 ```bash
 python scripts/gen_auth.py --user-id 123456 --username my_dev_user
 ```
 
 ### Full Options
+
 | Flag | Short | Description | Default |
 | --- | --- | --- | --- |
 | `--user-id` | `-i` | **Required.** Telegram User ID. | — |
@@ -32,6 +34,7 @@ python scripts/gen_auth.py --user-id 123456 --username my_dev_user
 
 1. **Generate the Header**:
    Run the script and copy the generated string.
+
    ```bash
    python scripts/gen_auth.py -i 999 -u tester
    ```
@@ -53,6 +56,7 @@ python scripts/gen_auth.py --user-id 123456 --username my_dev_user
 ## How it Works
 
 The script replicates the Telegram Mini App authentication process:
+
 1. It constructs a `user` JSON object.
 2. It builds a "data-check string" by sorting all fields alphabetically.
 3. It computes a secret key using the `BOT_TOKEN`.
