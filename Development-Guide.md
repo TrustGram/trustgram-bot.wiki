@@ -11,57 +11,54 @@ trustgram-bot/
 ├── app/                        # Application package
 │   ├── __init__.py
 │   ├── main.py                 # FastAPI app, lifespan, webhook, router mount
-│   │
 │   ├── api/
 │   │   └── v1/
-│   │       ├── __init__.py
 │   │       ├── router.py       # Aggregates sub-routers under /api/v1
 │   │       ├── auth.py         # GET /auth/me
 │   │       ├── keys.py         # POST /keys/register, GET /keys/{id}, POST /keys/otk
 │   │       └── chat.py         # POST /chat/send, GET /chat/inbox, DELETE /chat/message/{id}
-│   │
 │   ├── bot/
-│   │   ├── __init__.py
 │   │   └── bot.py              # aiogram Bot, Dispatcher, handlers, lifecycle hooks
-│   │
 │   ├── core/
-│   │   ├── __init__.py
 │   │   ├── config.py           # pydantic-settings Settings singleton
 │   │   ├── database.py         # Async engine, session factory, Base, get_db
+│   │   ├── logger.py           # Properties-driven logging setup
 │   │   └── security.py         # initData HMAC validation, get_current_user dependency
-│   │
 │   ├── models/
-│   │   ├── __init__.py
 │   │   └── models.py           # User, PublicBundle, OneTimeKey, Message ORM models
-│   │
 │   └── schemas/
-│       ├── __init__.py
 │       └── schemas.py          # Pydantic v2 request/response schemas
 │
-├── tests/
-│   ├── __init__.py
-│   ├── conftest.py             # Shared fixtures: engine, db_session, client
-│   │
-│   ├── unit/
-│   │   ├── __init__.py
-│   │   ├── test_security.py
-│   │   ├── test_schemas.py
-│   │   ├── test_database.py
-│   │   └── test_bot.py
-│   │
-│   └── integration/
-│       ├── __init__.py
-│       ├── test_api_keys.py
-│       ├── test_api_chat.py
-│       ├── test_api_auth.py
-│       └── test_main.py
+├── alembic/                    # Database migration system
+│   ├── env.py                  # Async-aware migration runner
+│   ├── script.py.mako          # Migration file template
+│   └── versions/               # Migration scripts (version-controlled)
+│       └── 001_initial_schema.py
 │
-├── .env                        # Local config (git-ignored)
-├── .env.example                # Config template (committed)
-├── .coveragerc                 # Coverage measurement config
+├── tests/
+│   ├── conftest.py             # Shared fixtures: engine, db_session, client
+│   ├── unit/                   # security · schemas · database · bot · logger
+│   └── integration/            # full HTTP lifecycle tests
+│
+├── .github/workflows/          # CI/CD pipelines
+│   ├── ci.yml                  # Lint + test + coverage gate
+│   ├── release.yml             # Tag + GitHub Release
+│   └── version-bump.yml        # Auto patch bump on develop
+│
+├── scripts/
+│   └── gen_auth.py             # CLI auth header generator
+│
+├── .env / .env.example         # Environment variables
+├── alembic.ini                 # Alembic configuration
+├── Dockerfile                  # Production container image
+├── docker-compose.yml          # Local dev stack (PostgreSQL + app)
+├── render.yaml                 # Render Blueprint (IaC)
+├── VERSION                     # Single source of truth for version
+├── pyproject.toml              # Ruff linter config
 ├── pytest.ini                  # Test runner config
+├── .coveragerc                 # Coverage measurement config
 ├── requirements.txt            # Production dependencies
-├── requirements-dev.txt        # Test dependencies (includes requirements.txt)
+├── requirements-dev.txt        # Test + lint dependencies
 ├── LICENSE
 └── README.md
 ```
@@ -168,9 +165,36 @@ router.include_router(my_router)
 1. Define the model in `app/models/models.py`, inheriting from `Base`.
 2. Add relationships to related models if needed.
 3. Add cascade delete on any foreign key pointing to `users.telegram_id`.
-4. Tables are auto-created on next server startup via `init_db()`.
+4. Generate an Alembic migration:
 
-For production, generate an Alembic migration instead of relying on `create_all`.
+```bash
+alembic revision --autogenerate -m "add new_table"
+alembic upgrade head
+```
+
+5. Review the generated migration file in `alembic/versions/` before committing.
+
+---
+
+## Linting (Ruff)
+
+The project uses [Ruff](https://docs.astral.sh/ruff/) for linting and formatting. Configuration lives in `pyproject.toml`.
+
+```bash
+# Check for lint errors
+ruff check app/ tests/
+
+# Auto-fix fixable issues
+ruff check app/ tests/ --fix
+
+# Check formatting
+ruff format --check app/ tests/
+
+# Auto-format
+ruff format app/ tests/
+```
+
+CI enforces both lint and format checks on every push.
 
 ---
 
@@ -235,19 +259,54 @@ Mark `app/` and `tests/` as source roots. Set the project interpreter to `venv/S
 ```mermaid
 gitGraph
     commit id: "Initial setup"
-    branch feature/new-endpoint
-    checkout feature/new-endpoint
-    commit id: "Add schema"
-    commit id: "Add route"
+    branch develop
+    checkout develop
+    commit id: "Feature work"
     commit id: "Add tests"
     checkout main
-    merge feature/new-endpoint id: "Merge PR"
-    commit id: "Tag release"
+    merge develop id: "Release PR"
+    commit id: "v0.1.0 tag" type: HIGHLIGHT
+    checkout develop
+    commit id: "Bump to 0.1.1"
 ```
 
-- Branch from `main` for every feature or fix.
-- All tests must pass before merging.
-- Pushes to `main` trigger automatic deployment on Render.
+- Work on `develop` — push features, fixes, and tests.
+- Create a **PR from `develop` to `main`** for each release.
+- CI must pass before merging.
+- Merging to `main` triggers the Release pipeline (tag + changelog + GitHub Release).
+- After release, `develop` is auto-bumped to the next patch version.
+
+See [CI/CD Pipelines](CI-CD-Pipelines) for full pipeline details.
+
+---
+
+## Docker Development
+
+### Using Docker Compose
+
+```bash
+# Start PostgreSQL + app with hot-reload
+docker compose up
+
+# Start only PostgreSQL (use local venv for app)
+docker compose up -d db
+
+# Then in your venv:
+alembic upgrade head
+uvicorn app.main:app --reload
+
+# Stop everything
+docker compose down -v
+```
+
+### Without Docker
+
+The SQLite workflow still works:
+
+```bash
+alembic upgrade head
+uvicorn app.main:app --reload
+```
 
 ---
 
@@ -274,6 +333,7 @@ For more details, see the [CLI Auth Generator](CLI-Auth-Generator) documentation
 
 - [Getting Started](Getting-Started) — first-time setup
 - [Testing Guide](Testing-Guide) — writing and running tests
+- [CI/CD Pipelines](CI-CD-Pipelines) — GitHub Actions workflow details
 - [API Reference](API-Reference) — endpoint documentation to keep up-to-date
 - [Database Schema](Database-Schema) — ORM model reference
 - [Deployment](Deployment) — pushing to production

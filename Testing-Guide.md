@@ -2,6 +2,8 @@
 
 `trustgram-bot` has a comprehensive automated test suite powered by **pytest**. Tests run against an isolated in-memory SQLite database and mock the Telegram authentication layer — they never touch the production database or require a real bot token.
 
+In CI (GitHub Actions), tests are enforced with a **90% minimum coverage threshold**.
+
 ---
 
 ## Test Architecture
@@ -295,8 +297,26 @@ The `client` fixture is automatically provided by `conftest.py` — you do not n
 
 ---
 
+## CI Pipeline Integration
+
+Tests run automatically on every push to `develop` and on every PR via GitHub Actions:
+
+```bash
+# CI executes (simplified):
+ruff check app/ tests/           # Lint gate (must pass first)
+pytest tests -v --cov=app --cov-fail-under=90  # Test + coverage gate
+```
+
+- Coverage XML is uploaded as a build artifact for each run.
+- The release pipeline runs the test suite one final time before tagging.
+
+See [CI/CD Pipelines](CI-CD-Pipelines) for full details.
+
+---
+
 ## Related Pages
 
 - [Architecture](Architecture) — how the modules under test are connected
 - [Development Guide](Development-Guide) — local workflow including running tests
+- [CI/CD Pipelines](CI-CD-Pipelines) — automated test execution in GitHub Actions
 - [API Reference](API-Reference) — what each integration test is exercising

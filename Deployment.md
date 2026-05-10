@@ -1,6 +1,6 @@
 # Deployment
 
-This page covers deploying `trustgram-bot` to production on Render, setting up the Telegram webhook, and managing environment variables.
+This page covers deploying `trustgram-bot` to production on Render, Docker containerization, Alembic database migrations, and the CI/CD pipeline.
 
 ---
 
@@ -8,62 +8,71 @@ This page covers deploying `trustgram-bot` to production on Render, setting up t
 
 ```mermaid
 graph TB
-    subgraph Cloudflare["Cloudflare Pages"]
-        UI["trustgram-ui\nhttps://trustgram-ui.pages.dev"]
-        CRYPTO["trustgram-crypto\nhttps://trustgram-crypto.pages.dev"]
+    subgraph GitHub["GitHub Actions"]
+        CI["CI Pipeline<br/>lint · test · coverage"]
+        REL["Release Pipeline<br/>tag · changelog · GitHub Release"]
+        BUMP["Version Bump<br/>patch++ on develop"]
+        CI -->|PR merged| REL
+        REL -->|success| BUMP
     end
 
     subgraph Render["Render"]
-        BOT["trustgram-bot\nhttps://trustgram-bot.onrender.com"]
-        DB[("SQLite (MVP)\nor PostgreSQL (prod)")]
+        BOT["trustgram-bot<br/>Docker container"]
+        DB[("PostgreSQL<br/>trustgram-db")]
         BOT --> DB
     end
 
-    TG["Telegram Bot API\nhttps://api.telegram.org"]
+    subgraph Cloudflare["Cloudflare Pages"]
+        UI["trustgram-ui"]
+        CRYPTO["trustgram-crypto"]
+    end
 
-    UI -->|"loads crypto.js via SRI"| CRYPTO
+    TG["Telegram Bot API"]
+
+    GitHub -->|push to main| Render
     UI -->|"HTTPS API calls"| BOT
-    BOT <-->|"webhook updates + bot API"| TG
+    UI -->|"loads crypto.js"| CRYPTO
+    BOT <-->|"webhook + bot API"| TG
     TG -->|"users open Mini App"| UI
 ```
 
 ---
 
-## Render Deployment
+## Render Setup
 
-### Automatic Deployment
+### Option A: Blueprint (Recommended)
 
-`trustgram-bot` is connected to Render via GitHub integration. Every push to the `main` branch triggers an automatic deployment (typically 30–60 seconds).
+The repository includes a `render.yaml` Blueprint that provisions everything automatically:
 
-```mermaid
-sequenceDiagram
-    participant Dev as Developer
-    participant GH as GitHub
-    participant Render as Render
-    participant Live as Live Service
-
-    Dev->>GH: git push origin main
-    GH->>Render: Webhook — new commit
-    Render->>Render: Pull code + install deps
-    Render->>Render: Build & start uvicorn
-    Render-->>Live: New version live (~30-60s)
-```
-
-### Manual Setup (First Deploy)
-
-1. Create a new **Web Service** on [Render](https://render.com/).
+1. Go to [Render Dashboard](https://dashboard.render.com/) → **New** → **Blueprint**.
 2. Connect your GitHub repository (`TrustGram/trustgram-bot`).
-3. Configure the service:
+3. Render reads `render.yaml` and creates:
+   - **Web Service** (`trustgram-bot`) — Docker-based, deploys from `main`.
+   - **PostgreSQL Database** (`trustgram-db`) — managed, free tier.
+4. Set the manual secrets in the Render dashboard (see below).
 
-   | Setting | Value |
-   | --- | --- |
-   | **Runtime** | Python 3 |
-   | **Build Command** | `pip install -r requirements.txt` |
-   | **Start Command** | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
-   | **Instance Type** | Free (MVP) / Starter (production) |
+### Option B: Manual Setup
 
-4. Add environment variables (see below).
-5. Deploy.
+1. Create a **PostgreSQL** database on Render:
+   - Dashboard → **New** → **PostgreSQL**
+   - Name: `trustgram-db`
+   - Database: `trustgram`, User: `trustgram`
+   - Plan: Free
+   - Copy the **Internal Database URL**.
+
+2. Create a **Web Service**:
+   - Dashboard → **New** → **Web Service**
+   - Connect `TrustGram/trustgram-bot` repository.
+   - Configure:
+
+     | Setting | Value |
+     | --- | --- |
+     | **Runtime** | Docker |
+     | **Branch** | `main` |
+     | **Instance Type** | Free (MVP) / Starter (production) |
+     | **Health Check Path** | `/health` |
+
+3. Set environment variables (see below).
 
 ---
 
@@ -71,79 +80,182 @@ sequenceDiagram
 
 Set these in the Render dashboard under **Environment → Environment Variables**:
 
-| Variable | Value |
-| --- | --- |
-| `BOT_TOKEN` | Your Telegram bot token from [@BotFather](https://t.me/BotFather) |
-| `WEBAPP_URL` | `https://trustgram-ui.pages.dev` |
-| `DATABASE_URL` | Omit for SQLite, or set PostgreSQL URL for production |
+| Variable | Source | Value |
+| --- | --- | --- |
+| `DATABASE_URL` | Auto (Blueprint) | Internal PostgreSQL URL — **change** the scheme from `postgresql://` to `postgresql+asyncpg://` |
+| `BOT_TOKEN` | Manual | Your Telegram bot token from [@BotFather](https://t.me/BotFather) |
+| `WEBAPP_URL` | Manual | `https://trustgram-ui.pages.dev` |
+| `ENVIRONMENT` | Auto (Blueprint) | `production` |
+| `DOCS_API_KEY` | Manual | Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `LOG_TO_FILE` | Auto (Blueprint) | `false` (Render captures stdout) |
+| `LOG_TO_CONSOLE` | Auto (Blueprint) | `true` |
+| `LOG_LEVEL` | Auto (Blueprint) | `INFO` |
 
-> ⚠️ Variables set in the Render dashboard **always override** any `.env` file. Never commit secrets to source control.
+> [!WARNING]
+> Render provides the `DATABASE_URL` with the `postgresql://` scheme. You **must** change it to `postgresql+asyncpg://` for the async driver to work. Either:
+> - Edit the environment variable manually in the dashboard, or
+> - Handle the rewrite in `config.py` (not currently implemented).
+
+> [!CAUTION]
+> Never commit secrets (`BOT_TOKEN`, `DOCS_API_KEY`) to source control. Store them only in `.env` locally or in Render's dashboard.
+
+---
+
+## Docker
+
+The application is containerized with Docker for consistent builds across environments.
+
+### Dockerfile
+
+The `Dockerfile` uses `python:3.12-slim`, installs dependencies in a cached layer, creates a non-root user, and runs Alembic migrations before starting uvicorn:
+
+```dockerfile
+CMD alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+```
+
+### Local Development with Docker Compose
+
+```bash
+# Start PostgreSQL + app (with hot-reload)
+docker compose up
+
+# Start only PostgreSQL (use local venv for the app)
+docker compose up -d db
+
+# Stop everything and remove volumes
+docker compose down -v
+```
+
+The `docker-compose.yml` creates a dedicated `trustgram-net` bridge network and includes a health check on PostgreSQL so the app waits for the database to be ready.
+
+#### Local development without Docker
+
+You can still use SQLite locally without Docker:
+
+```bash
+# .env
+DATABASE_URL=sqlite+aiosqlite:///./trustgram.db
+
+# Run migrations and start
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+---
+
+## Database Migrations (Alembic)
+
+Schema changes are version-controlled with [Alembic](https://alembic.sqlalchemy.org/). The `init_db()` / `create_all` pattern is no longer used.
+
+### Running Migrations
+
+```bash
+# Apply all pending migrations
+alembic upgrade head
+
+# Rollback one step
+alembic downgrade -1
+
+# Rollback to empty database
+alembic downgrade base
+```
+
+### Creating a New Migration
+
+After modifying models in `app/models/models.py`:
+
+```bash
+# Auto-generate a migration from model changes
+alembic revision --autogenerate -m "add column X to table Y"
+
+# Review the generated file in alembic/versions/
+# Then apply it
+alembic upgrade head
+```
+
+### On Render
+
+Migrations run automatically on every deployment via the Docker `CMD`:
+
+```text
+alembic upgrade head && uvicorn app.main:app ...
+```
+
+---
+
+## Deployment Flow
+
+### CI/CD Pipeline
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant GH as GitHub
+    participant CI as CI Pipeline
+    participant REL as Release Pipeline
+    participant Render as Render
+
+    Dev->>GH: Push to develop
+    GH->>CI: Trigger lint + test + coverage
+    CI-->>GH: ✅ Status checks pass
+
+    Dev->>GH: Create PR (develop → main)
+    GH->>CI: Re-run quality gate
+    CI-->>GH: ✅ Ready to merge
+
+    Dev->>GH: Merge PR
+    GH->>REL: Trigger release pipeline
+    REL->>REL: Read VERSION file
+    REL->>REL: Run final test gate
+    REL->>GH: Create Git tag vX.Y.Z
+    REL->>GH: Publish GitHub Release with changelog
+    REL->>GH: Trigger version bump on develop
+
+    GH->>Render: Webhook — new commit on main
+    Render->>Render: Pull code + Docker build
+    Render->>Render: alembic upgrade head
+    Render->>Render: Start uvicorn
+    Render-->>Dev: New version live
+```
+
+### Release Checklist
+
+```mermaid
+flowchart TD
+    A([Start release]) --> B[Ensure develop is stable]
+    B --> C[Create PR: develop → main]
+    C --> D[CI runs lint + test + coverage]
+    D --> E{All checks pass?}
+    E -->|No| F[Fix on develop, push again]
+    F --> D
+    E -->|Yes| G[Merge PR]
+    G --> H[Release pipeline auto-runs]
+    H --> I[Git tag + GitHub Release created]
+    I --> J[Render auto-deploys from main]
+    J --> K[Verify /health endpoint]
+    K --> L{Health OK?}
+    L -->|No| M[Check Render logs]
+    M --> N[Fix on develop, start over]
+    N --> B
+    L -->|Yes| O[Register webhook if URL changed]
+    O --> P([Release complete])
+```
 
 ---
 
 ## Webhook Configuration
 
-Telegram delivers bot updates via a webhook — a POST request to a URL you register. This must be configured after every new deployment if the URL changes.
-
-### Register the Webhook
+After the first deployment (or if the URL changes), register the Telegram webhook:
 
 ```bash
+# Register
 curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://trustgram-bot.onrender.com/webhook"
-```
 
-Expected response:
-
-```json
-{
-  "ok": true,
-  "result": true,
-  "description": "Webhook was set"
-}
-```
-
-### Verify the Webhook
-
-```bash
+# Verify
 curl "https://api.telegram.org/bot<BOT_TOKEN>/getWebhookInfo"
-```
 
-Key fields to check:
-
-```json
-{
-  "url": "https://trustgram-bot.onrender.com/webhook",
-  "has_custom_certificate": false,
-  "pending_update_count": 0,
-  "last_error_message": ""
-}
-```
-
-### Remove the Webhook (for local polling)
-
-```bash
+# Remove (for local polling)
 curl "https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook"
-```
-
----
-
-## Deployment Checklist
-
-```mermaid
-flowchart TD
-    A([Start deployment]) --> B{Render service\nexists?}
-    B -->|No| C[Create Web Service\non Render]
-    C --> D
-    B -->|Yes| D[Set ENV variables\nin Render dashboard]
-    D --> E[Push to main branch]
-    E --> F[Wait for Render build\n~30-60 seconds]
-    F --> G[Verify /health endpoint]
-    G --> H{Health OK?}
-    H -->|No| I[Check Render logs]
-    I --> J[Fix and re-push]
-    J --> F
-    H -->|Yes| K[Register Telegram webhook]
-    K --> L[Verify getWebhookInfo]
-    L --> M([Deployment complete])
 ```
 
 ---
@@ -152,56 +264,30 @@ flowchart TD
 
 View real-time logs in the Render dashboard → **Logs** tab.
 
-Common startup log messages:
+Common startup messages:
 
 ```text
-INFO:     Started server process [...]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://0.0.0.0:10000
+INFO     | alembic.runtime.migration — Running upgrade  -> 001_initial ...
+INFO     | alembic.runtime.migration — Running upgrade ... done
+INFO     | trustgram — Application starting up...
+INFO     | uvicorn — Uvicorn running on http://0.0.0.0:10000
 ```
 
 If startup fails, check for:
 
 - `ValidationError` — a required environment variable (`BOT_TOKEN`, `WEBAPP_URL`) is missing.
-- `Cannot connect to host` — database URL is incorrect.
-- `aiogram` errors — bot token is invalid.
-
----
-
-## Production Database
-
-For MVP, SQLite is sufficient. For production traffic, use **PostgreSQL via Render's managed database service**:
-
-1. Create a **PostgreSQL** database on Render.
-2. Copy the **Internal Database URL** (use internal URL for same-region performance).
-3. Add it as `DATABASE_URL` in the Web Service environment variables.
-4. Install the async PostgreSQL driver:
-
-   ```bash
-   # Add to requirements.txt:
-   asyncpg>=0.29.0
-   ```
-
-5. Use **Alembic** for schema migrations instead of `create_all`:
-
-```bash
-pip install alembic
-alembic init alembic
-# Configure alembic.ini with async engine
-alembic revision --autogenerate -m "initial schema"
-alembic upgrade head
-```
+- `alembic.util.exc.CommandError` — migration issue (check `alembic/versions/`).
+- `asyncpg.InvalidPasswordError` — `DATABASE_URL` credentials are wrong.
 
 ---
 
 ## Local Development with Production Tunnel
 
-To receive real Telegram webhook updates locally (instead of deploying for every test):
+To receive real Telegram webhook updates locally:
 
 ```bash
 # 1. Start the local server
-uvicorn app.main:app --reload
+alembic upgrade head && uvicorn app.main:app --reload
 
 # 2. In a second terminal, start a tunnel
 ngrok http 8000
@@ -216,4 +302,6 @@ curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<ngrok-id>.
 
 - [Getting Started](Getting-Started) — local development setup
 - [Configuration Reference](Configuration-Reference) — all environment variables
+- [CI/CD Pipelines](CI-CD-Pipelines) — pipeline details and GitHub Actions
+- [Database Schema](Database-Schema) — ORM models and migration workflow
 - [Architecture](Architecture) — how the deployed service fits in the system

@@ -15,8 +15,11 @@ The MVP is a functional **Zero-Trust Key Server and Encrypted Message Relay** wi
 - ✅ Encrypted message relay with store-and-forward inbox
 - ✅ Telegram Mini App menu button integration
 - ✅ Telegram `initData` HMAC authentication
-- ✅ SQLite database (development)
-- ✅ Full automated test suite (unit + integration, 100% branch coverage target)
+- ✅ PostgreSQL production database with async driver (asyncpg)
+- ✅ Alembic schema migrations (version-controlled)
+- ✅ Docker containerization with Docker Compose
+- ✅ CI/CD pipelines (GitHub Actions: lint, test, release, version bump)
+- ✅ Full automated test suite (unit + integration, 98% coverage)
 - ✅ Render hosting with automatic deployment from `main`
 - ✅ FastAPI interactive docs (Swagger UI + ReDoc)
 - ✅ Telegram authentication integration
@@ -98,21 +101,33 @@ When Bob's one-time pre-key pool drops below a threshold (e.g. fewer than 5 rema
 
 ## v0.3 — Production Hardening
 
-### 📋 PostgreSQL Migration
+### ✅ PostgreSQL Migration
 
-Replace SQLite with a managed PostgreSQL instance for production:
+Replaced SQLite with PostgreSQL via `asyncpg` driver:
 
-- Add `asyncpg` to `requirements.txt`.
-- Update `DATABASE_URL` in Render to the PostgreSQL connection string.
+- `asyncpg` added to `requirements.txt`.
+- `DATABASE_URL` supports both SQLite (dev) and PostgreSQL (prod).
 - No ORM code changes required.
 
-### 📋 Alembic Schema Migrations
+### ✅ Alembic Schema Migrations
 
-Replace `init_db()` (`create_all`) with proper Alembic migrations:
+Replaced `init_db()` (`create_all`) with Alembic migrations:
 
-- Version-controlled schema changes.
+- Version-controlled schema changes in `alembic/versions/`.
 - Safe forward and rollback migrations.
-- Required before any schema change in production.
+- Auto-runs before server start via Docker `CMD`.
+
+### ✅ Docker Containerization
+
+- `Dockerfile` with non-root user, cached dependency layer.
+- `docker-compose.yml` with PostgreSQL + bridge network.
+- `render.yaml` Blueprint for infrastructure-as-code.
+
+### ✅ CI/CD Pipelines
+
+- GitHub Actions: lint (Ruff) + test (pytest) + coverage gate (90%).
+- Release pipeline: auto-tag, changelog, GitHub Release on PR merge to main.
+- Version bump: auto-increment patch on develop after release.
 
 ### 📋 Render Autoscaling
 

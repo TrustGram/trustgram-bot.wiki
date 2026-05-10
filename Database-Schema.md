@@ -4,7 +4,7 @@ The database layer is implemented with **SQLAlchemy 2.0 async ORM** using `Async
 
 In development, the backend is **SQLite** via `aiosqlite`. For production, simply swap `DATABASE_URL` to a `postgresql+asyncpg://...` connection string — the ORM layer is identical.
 
-Tables are created automatically on first startup via `init_db()` (no migration tool is required for the MVP).
+Schema changes are managed by **Alembic** migrations (see `alembic/versions/`). The legacy `init_db()` / `create_all` pattern has been removed.
 
 ---
 
@@ -115,11 +115,6 @@ async_session_factory = async_sessionmaker(
     bind=engine, class_=AsyncSession, expire_on_commit=False
 )
 
-async def init_db() -> None:
-    """Create tables if they don't exist yet."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
 async def get_db() -> AsyncSession:
     """FastAPI dependency — yields a transactional session."""
     async with async_session_factory() as session:
@@ -130,6 +125,8 @@ async def get_db() -> AsyncSession:
             await session.rollback()
             raise
 ```
+
+> **Note:** Schema creation is handled by Alembic (`alembic upgrade head`), not by `create_all`.
 
 ### Session Lifecycle
 
@@ -171,21 +168,38 @@ graph TD
 
 ---
 
+## Alembic Migrations
+
+Schema changes are version-controlled with Alembic:
+
+```bash
+# Apply all pending migrations
+alembic upgrade head
+
+# Auto-generate a new migration from model changes
+alembic revision --autogenerate -m "add column X to table Y"
+
+# Rollback one step
+alembic downgrade -1
+```
+
+On Render, migrations run automatically before the server starts via the Docker `CMD`.
+
+---
+
 ## Switching to PostgreSQL
 
 Change only `DATABASE_URL` in `.env`:
 
 ```env
-DATABASE_URL=postgresql+asyncpg://trustgram:password@localhost:5432/trustgram
+# Local (via Docker Compose)
+DATABASE_URL=postgresql+asyncpg://trustgram:trustgram@localhost:5432/trustgram
+
+# Production (Render managed)
+DATABASE_URL=postgresql+asyncpg://user:password@host:5432/trustgram
 ```
 
-Add the async driver:
-
-```bash
-pip install asyncpg
-```
-
-No ORM code changes are needed. For production, run a proper migration tool (e.g. [Alembic](https://alembic.sqlalchemy.org/)) instead of relying on `create_all`.
+The `asyncpg` driver is already included in `requirements.txt`. No ORM code changes are needed.
 
 ---
 
@@ -193,4 +207,5 @@ No ORM code changes are needed. For production, run a proper migration tool (e.g
 
 - [API Reference](API-Reference) — how endpoints read/write these tables
 - [Architecture](Architecture) — where the database sits in the system
-- [Deployment](Deployment) — production database considerations
+- [Deployment](Deployment) — production database and migration setup
+- [CI/CD Pipelines](CI-CD-Pipelines) — how migrations are tested

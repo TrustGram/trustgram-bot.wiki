@@ -24,5 +24,6 @@
 * [Development Guide](Development-Guide)
 * [Testing Guide](Testing-Guide)
 * [CLI Auth Generator](CLI-Auth-Generator)
+* [CI/CD Pipelines](CI-CD-Pipelines)
 * [Deployment](Deployment)
 * [Roadmap](Roadmap)

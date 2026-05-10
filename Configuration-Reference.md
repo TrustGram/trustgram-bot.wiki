@@ -56,10 +56,9 @@ An [SQLAlchemy async-compatible](https://docs.sqlalchemy.org/en/20/orm/extension
 
 | Environment | Example URL |
 | --- | --- |
-| Development | `sqlite+aiosqlite:///./trustgram.db` |
-| Production | `postgresql+asyncpg://user:password@host:5432/trustgram` |
-
-The SQLite file is created automatically in the project root on first startup.
+| Development (SQLite) | `sqlite+aiosqlite:///./trustgram.db` |
+| Development (Docker Compose) | `postgresql+asyncpg://trustgram:trustgram@localhost:5432/trustgram` |
+| Production (Render) | `postgresql+asyncpg://user:password@host:5432/trustgram` |
 
 ---
 
@@ -163,19 +162,21 @@ BOT_TOKEN=your_telegram_bot_token
 WEBAPP_URL=https://your-mini-app-url.com
 
 # ── Database ──────────────────────────────────────────────────
+# Local development (SQLite — no Docker needed):
 DATABASE_URL=sqlite+aiosqlite:///./trustgram.db
+# Local development (PostgreSQL via Docker Compose):
+# DATABASE_URL=postgresql+asyncpg://trustgram:trustgram@localhost:5432/trustgram
 
-# ── Logging ────────────────────────────────────────────────────
+# ── Logging ───────────────────────────────────────────────────
 LOG_LEVEL=INFO
 LOG_FORMAT="%(asctime)s | %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d - %(message)s"
 LOG_FILE_PATH=logs/trustgram.log
 LOG_TO_FILE=true
 LOG_TO_CONSOLE=true
 
-# ── Docs access ────────────────────────────────────────────────
+# ── Docs access ───────────────────────────────────────────────
 ENVIRONMENT=development
 DOCS_API_KEY=
-
 ```
 
 Copy it and fill in your values:
@@ -243,5 +244,6 @@ flowchart LR
 ## Related Pages
 
 - [Getting Started](Getting-Started) — how to create and populate `.env`
-- [Deployment](Deployment) — setting variables in Render's dashboard
+- [Deployment](Deployment) — setting variables in Render's dashboard and `render.yaml`
 - [Security Model](Security-Model) — how `BOT_TOKEN` is used for auth
+- [CI/CD Pipelines](CI-CD-Pipelines) — how environment variables are used in CI

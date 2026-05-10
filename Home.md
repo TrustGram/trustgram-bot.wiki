@@ -19,9 +19,10 @@
 | [Security Model](Security-Model) | Zero-trust design, Telegram initData auth, HMAC validation |
 | [Cryptography](Cryptography) | X3DH, Double Ratchet, ECDH P-256, AES-256-GCM |
 | [Testing Guide](Testing-Guide) | Unit tests, integration tests, coverage, fixtures |
-| [Deployment](Deployment) | Render hosting, webhook setup, environment configuration |
+| [Deployment](Deployment) | Docker, Render hosting, Alembic migrations, webhook setup |
 | [Development Guide](Development-Guide) | Project structure and local workflow |
 | [CLI Auth Generator](CLI-Auth-Generator) | Utility for generating valid auth headers for testing |
+| [CI/CD Pipelines](CI-CD-Pipelines) | GitHub Actions: lint, test, release, version bump |
 | [Roadmap](Roadmap) | Planned features and future improvements |
 
 ---
@@ -33,7 +34,9 @@ graph TD
     ROOT["trustgram-bot/"]
 
     ROOT --> APP["app/"]
+    ROOT --> ALEMBIC["alembic/"]
     ROOT --> TESTS["tests/"]
+    ROOT --> GHA[".github/workflows/"]
     ROOT --> CFG_FILES["Config files"]
 
     APP --> MAIN["main.py — FastAPI entry point"]
@@ -43,17 +46,21 @@ graph TD
     APP --> MODELS["models/ — SQLAlchemy ORM"]
     APP --> SCHEMAS["schemas/ — Pydantic v2"]
 
-    API --> AROUTER["router.py"]
-    API --> AAUTH["auth.py"]
-    API --> AKEYS["keys.py"]
-    API --> ACHAT["chat.py"]
+    ALEMBIC --> AENV["env.py — async migration runner"]
+    ALEMBIC --> AVERS["versions/ — migration scripts"]
 
-    TESTS --> UNIT["unit/ — security · schemas · database · bot"]
-    TESTS --> INTEG["integration/ — full HTTP lifecycle"]
+    GHA --> GHCI["ci.yml — lint + test + coverage"]
+    GHA --> GHREL["release.yml — tag + GitHub Release"]
+    GHA --> GHBUMP["version-bump.yml — auto patch bump"]
+
+    TESTS --> UNIT["unit/"]
+    TESTS --> INTEG["integration/"]
 
     CFG_FILES --> ENV[".env / .env.example"]
-    CFG_FILES --> PYTEST["pytest.ini"]
-    CFG_FILES --> COV[".coveragerc"]
+    CFG_FILES --> DOCKER["Dockerfile / docker-compose.yml"]
+    CFG_FILES --> RENDERYML["render.yaml"]
+    CFG_FILES --> VERSION["VERSION"]
+    CFG_FILES --> PYPROJECT["pyproject.toml"]
     CFG_FILES --> REQ["requirements*.txt"]
 ```
 
@@ -67,10 +74,14 @@ graph TD
 | ASGI Server | [Uvicorn](https://www.uvicorn.org/) | ≥ 0.34 |
 | Telegram Bot | [aiogram](https://docs.aiogram.dev/) | ≥ 3.16 |
 | ORM | [SQLAlchemy (async)](https://www.sqlalchemy.org/) | ≥ 2.0 |
+| Migrations | [Alembic](https://alembic.sqlalchemy.org/) | ≥ 1.15 |
 | Database (dev) | SQLite + aiosqlite | ≥ 0.21 |
-| Database (prod) | PostgreSQL (planned) | — |
+| Database (prod) | PostgreSQL + asyncpg | ≥ 0.30 |
 | Validation | [Pydantic v2](https://docs.pydantic.dev/) | ≥ 2.10 |
 | Config | [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) | ≥ 2.7 |
+| Containerization | [Docker](https://www.docker.com/) | — |
+| Linting | [Ruff](https://docs.astral.sh/ruff/) | ≥ 0.11 |
+| CI/CD | [GitHub Actions](https://github.com/features/actions) | — |
 | Testing | pytest + pytest-asyncio + httpx | — |
 | Hosting | [Render](https://render.com/) | — |
 
