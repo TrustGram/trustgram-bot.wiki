@@ -13,6 +13,7 @@ All configuration is loaded from environment variables at startup using `pydanti
 | `DATABASE_URL` | ❌ No | `sqlite+aiosqlite:///./trustgram.db` | SQLAlchemy async database URL |
 | `API_V1_PREFIX` | ❌ No | `/api/v1` | URL prefix for all v1 API routes |
 | `PROJECT_NAME` | ❌ No | `TrustGram` | Service name returned by `/health` and shown in OpenAPI docs |
+| `DEBUG` | ❌ No | `false` | Skip `initData` validation and use mock user ID `12345678` — **never enable in production** |
 | `LOG_LEVEL` | ❌ No | `INFO` | Root log level: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 | `LOG_FORMAT` | ❌ No | _(see below)_ | Python `logging` format string applied to all handlers |
 | `LOG_FILE_PATH` | ❌ No | `logs/trustgram.log` | Path of the rotating log file (relative to project root) |
@@ -59,6 +60,32 @@ An [SQLAlchemy async-compatible](https://docs.sqlalchemy.org/en/20/orm/extension
 | Development (SQLite) | `sqlite+aiosqlite:///./trustgram.db` |
 | Development (Docker Compose) | `postgresql+asyncpg://trustgram:trustgram@localhost:5432/trustgram` |
 | Production (Render) | `postgresql+asyncpg://user:password@host:5432/trustgram` |
+
+### `DEBUG`
+
+When `true`, the `get_current_user` dependency skips `X-Init-Data` validation and returns a fixed mock user:
+
+```json
+{ "id": 12345678, "first_name": "Test", "username": "test_user" }
+```
+
+This allows testing all API endpoints locally without a real Telegram session.
+
+> ⚠️ Always set `DEBUG=false` in production — leaving it `true` allows anyone to call the API unauthenticated.
+
+---
+
+## CORS
+
+Allowed origins are configured in `app/main.py`:
+
+| Origin | Purpose |
+| --- | --- |
+| `http://localhost:5173` | Local Vite dev server |
+| `https://trustgram-ui.pages.dev` | Cloudflare Pages production |
+| `https://*.trustgram-ui.pages.dev` | Cloudflare Pages preview deployments (regex) |
+
+Add your custom domain to the list when deploying to a non-default URL.
 
 ---
 
@@ -167,6 +194,9 @@ DATABASE_URL=sqlite+aiosqlite:///./trustgram.db
 # Local development (PostgreSQL via Docker Compose):
 # DATABASE_URL=postgresql+asyncpg://trustgram:trustgram@localhost:5432/trustgram
 
+# ── Debug ─────────────────────────────────────────────────────
+DEBUG=false
+
 # ── Logging ───────────────────────────────────────────────────
 LOG_LEVEL=INFO
 LOG_FORMAT="%(asctime)s | %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d - %(message)s"
@@ -204,13 +234,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./trustgram.db"
     api_v1_prefix: str = "/api/v1"
     project_name: str = "TrustGram"
-    log_level: str = "INFO"
-    log_format: str = "%(asctime)s | %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d - %(message)s"
-    log_file_path: str = "logs/trustgram.log"
-    log_to_file: bool = True
-    log_to_console: bool = True
-    environment: str = "development"
-    docs_api_key: str | None = None
+    debug: bool = False
 
 settings = Settings()
 ```

@@ -25,6 +25,7 @@ graph LR
     subgraph Keys["Key Management — /api/v1/keys"]
         REGISTER["POST /register"]
         GETBUNDLE["GET /{telegram_id}"]
+        GETBYUSER["GET /by-username/{username}"]
         OTK["POST /otk"]
     end
 
@@ -160,6 +161,34 @@ Fetch the public bundle for any registered user. Used by Alice before initiating
 ```json
 { "detail": "User has no registered bundle" }
 ```
+
+---
+
+### `GET /api/v1/keys/by-username/{username}`
+
+Fetch the public bundle for a registered user by their Telegram username. Case-insensitive, `@` prefix is optional.
+
+**Headers:**
+
+| Header        | Required | Description                  |
+|---------------|----------|------------------------------|
+| `X-Init-Data` | ✅       | Telegram Mini App `initData` |
+
+**Path parameter:**
+
+| Parameter  | Type     | Description                                   |
+|------------|----------|-----------------------------------------------|
+| `username` | `string` | Telegram username, with or without `@` prefix |
+
+**Response `200 OK`:** same as `GET /{telegram_id}`
+
+**Response `404 Not Found`:**
+
+```json
+{ "detail": "User not found" }
+```
+
+> Note: The user must have registered their key bundle at least once via `POST /keys/register` for this endpoint to return a result.
 
 ---
 
