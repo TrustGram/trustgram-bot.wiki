@@ -41,9 +41,18 @@ erDiagram
         datetime timestamp
     }
 
+    SESSION_REQUESTS {
+        int id PK
+        bigint from_id
+        bigint to_id FK
+        varchar from_username
+        datetime created_at
+    }
+
     USERS ||--o| PUBLIC_BUNDLES : "has one bundle"
     USERS ||--o{ ONE_TIME_KEYS : "has many OTKs"
     USERS ||--o{ MESSAGES : "receives messages"
+    USERS ||--o{ SESSION_REQUESTS : "receives requests"
 ```
 
 ---
@@ -103,6 +112,20 @@ Encrypted message blobs sitting in a recipient's inbox. The server treats `encry
 | `sender_id` | `BIGINT` | not null | Sender's Telegram ID (no FK — sender need not be registered) |
 | `encrypted_payload` | `TEXT` | not null | Opaque AES-256-GCM ciphertext blob |
 | `timestamp` | `DATETIME` (tz-aware) | default: `now()` | UTC time of delivery; inbox is sorted ascending by this |
+
+### `session_requests`
+
+Pending chat initiation requests. Alice creates one via `POST /api/v1/session/init`; Bob sees it via `GET /api/v1/session/pending` and can accept or decline.
+
+| Column | Type | Constraints | Description |
+| --- | --- | --- | --- |
+| `id` | `INTEGER` | PRIMARY KEY, autoincrement | Surrogate PK |
+| `from_id` | `BIGINT` | not null, INDEX | Requesting user's Telegram ID |
+| `to_id` | `BIGINT` | FK → `users.telegram_id`, INDEX | Target user's Telegram ID |
+| `from_username` | `VARCHAR(255)` | nullable | Requesting user's username at time of request |
+| `created_at` | `DATETIME` (tz-aware) | default: `now()` | UTC timestamp of request creation |
+
+When Bob accepts, the row is deleted. When Bob declines, the row is also deleted.
 
 ---
 

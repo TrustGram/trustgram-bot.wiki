@@ -34,6 +34,13 @@ graph LR
         INBOX["GET /inbox"]
         DELETE["DELETE /message/{id}"]
     end
+
+    subgraph Session["Session Requests — /api/v1/session"]
+        SINIT["POST /init"]
+        SPENDING["GET /pending"]
+        SACCEPT["POST /accept"]
+        SDECLINE["POST /decline"]
+    end
 ```
 
 ---
@@ -272,12 +279,15 @@ Fetch all encrypted messages waiting in the **caller's** inbox, ordered oldest-f
     {
       "id": 42,
       "sender_id": 123456789,
+      "sender_username": "alice",
       "encrypted_payload": "<base64>",
       "timestamp": "2025-05-09T08:00:00Z"
     }
   ]
 }
 ```
+
+`sender_username` is `null` if the sender has no Telegram username or has not registered.
 
 An empty inbox returns `{ "messages": [] }`.
 
@@ -312,6 +322,100 @@ Acknowledge that a message has been successfully decrypted on the client, and in
 ```
 
 > Security: The server checks that `message.recipient_id == caller.telegram_id` before deleting. A user cannot delete another user's messages.
+
+---
+
+## Session Requests — `/api/v1/session`
+
+Session request endpoints manage chat initiation flow. Alice sends a request; Bob polls for it and accepts or declines. The encrypted `session_accepted` signal is delivered via the regular inbox.
+
+### `POST /api/v1/session/init`
+
+Create a chat initiation request for another user. Sends a Telegram bot notification to the recipient. Returns `201 Created`.
+
+**Request body:**
+
+```json
+{ "to_id": 987654321 }
+```
+
+**Response `201 Created`:**
+
+```json
+{ "ok": true, "detail": "Session request sent" }
+```
+
+---
+
+### `GET /api/v1/session/pending`
+
+Return all incoming pending session requests for the caller.
+
+**Response `200 OK`:**
+
+```json
+{
+  "requests": [
+    {
+      "from_id": 123456789,
+      "from_username": "alice",
+      "created_at": "2025-05-14T10:00:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### `POST /api/v1/session/accept`
+
+Delete the pending request (acceptance is signalled separately via an encrypted `session_accepted` message in the inbox).
+
+**Request body:**
+
+```json
+{ "from_id": 123456789 }
+```
+
+**Response `200 OK`:**
+
+```json
+{ "ok": true, "detail": "Session accepted" }
+```
+
+---
+
+### `POST /api/v1/session/decline`
+
+Delete the pending request without notifying the requester.
+
+**Request body:**
+
+```json
+{ "from_id": 123456789 }
+```
+
+**Response `200 OK`:**
+
+```json
+{ "ok": true, "detail": "Session declined" }
+```
+
+---
+
+## Dev Utilities
+
+### `POST /dev/reset-db`
+
+**Only available when `DEBUG=true`.** Drops and recreates all database tables. Used for local development when the schema needs a clean slate.
+
+> ⚠️ Never enable `DEBUG=true` in production — this endpoint has no auth and destroys all data.
+
+**Response `200 OK`:**
+
+```json
+{ "ok": true, "detail": "Database reset" }
+```
 
 ---
 
