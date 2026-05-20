@@ -9,10 +9,10 @@ This page documents the cryptographic protocols used by TrustGram. All cryptogra
 | Purpose | Algorithm | Standard |
 | --- | --- | --- |
 | Key exchange | ECDH P-256 | NIST SP 800-56A |
-| Session establishment | X3DH (Extended Triple Diffie-Hellman) | Signal Protocol |
+| Session establishment | X3DH per message (stateless) | Signal Protocol |
 | Key derivation | HKDF with SHA-256 | RFC 5869 |
 | Symmetric encryption | AES-256-GCM | NIST FIPS 197 |
-| Forward secrecy | Double Ratchet Algorithm | Signal Protocol |
+| Forward secrecy | Fresh X3DH + OTK consumed per message | — |
 | Key storage | IndexedDB + `extractable: false` | Web Crypto API |
 | Peer verification | Safety Numbers (SHA-256 fingerprint) | Signal-inspired |
 | Server auth | HMAC-SHA256 (Telegram `initData`) | Telegram spec |
@@ -98,33 +98,24 @@ HKDF provides **key separation** — even though all keys derive from the same s
 
 ---
 
-## Double Ratchet (Forward Secrecy)
+## Per-Message Forward Secrecy
 
-After the initial X3DH session, every message is encrypted with a **unique key** derived by advancing the ratchet. Old keys are deleted immediately after use.
+Every message uses a **fresh X3DH session** — a new ephemeral key (EK) is generated and a new OTK is consumed from Bob's pool on each send. There is no persistent ratchet state between messages.
 
 ```mermaid
 graph LR
-    K0["Master Secret\n(from X3DH)"]
-    K1["Key₁"]
-    K2["Key₂"]
-    K3["Key₃"]
-    DH1["New DH exchange\n→ new master secret"]
-    K4["Key₄"]
+    M1["Message 1\nEK₁ + OTK₁ → masterSecret₁\nAES-GCM encrypt → delete"]
+    M2["Message 2\nEK₂ + OTK₂ → masterSecret₂\nAES-GCM encrypt → delete"]
+    M3["Message 3\nEK₃ + OTK₃ → masterSecret₃\nAES-GCM encrypt → delete"]
 
-    K0 -->|"HKDF"| K1
-    K1 -->|"AES-GCM encrypt msg₁\nthen delete K1"| M1["Ciphertext₁"]
-    K1 -->|"HKDF"| K2
-    K2 -->|"AES-GCM encrypt msg₂\nthen delete K2"| M2["Ciphertext₂"]
-    K2 -->|"HKDF"| K3
-    K3 -->|"AES-GCM encrypt msg₃\nthen delete K3"| M3["Ciphertext₃"]
-    K3 --> DH1
-    DH1 -->|"HKDF"| K4
+    M1 --> M2 --> M3
 ```
 
 ### Properties
 
-- **Forward secrecy** — Compromising the current key gives no information about past messages (their keys have been deleted).
-- **Break-in recovery** — The next Diffie-Hellman exchange after a compromise produces a fresh, unrelated chain of keys.
+- **Per-message forward secrecy** — Each message has a unique ephemeral key and master secret. Compromising one message's key reveals nothing about others.
+- **OTK consumption** — The server deletes the OTK after it is fetched. Bob's client removes the corresponding private key after successful decryption (`consumeOTK`).
+- **No-OTK fallback** — If Bob's OTK pool is empty, the session is established with 3 DH operations instead of 4 (no DH4). Security is slightly reduced but messaging continues uninterrupted.
 
 ---
 
@@ -172,23 +163,21 @@ If both parties' Safety Numbers match, no man-in-the-middle attack is occurring 
 
 ## Code Auditability and SRI
 
-All cryptographic code lives in `trustgram-crypto` — a **single isolated JavaScript file** with:
+All cryptographic code lives in `trustgram-crypto` — a TypeScript module with zero external dependencies, using only the browser's built-in Web Crypto API. It is bundled directly into `trustgram-ui` at build time (not loaded from a CDN).
 
-- Zero external dependencies.
-- Only browser built-in Web Crypto API calls.
-- Full readability via browser DevTools (F12 → Sources).
-
-Integrity is enforced via **Subresource Integrity (SRI)**:
+Integrity is enforced via **Subresource Integrity (SRI)** injected into `dist/index.html` at build time by `scripts/inject-sri.js`:
 
 ```html
-<script
-  src="https://trustgram-crypto.pages.dev/crypto.js"
-  integrity="sha384-<hash-of-file>"
+<script type="module"
+  src="/assets/index-[hash].js"
+  integrity="sha256-<hash-of-bundle>"
   crossorigin="anonymous">
 </script>
 ```
 
-The browser will refuse to execute `crypto.js` if the file content does not match the declared hash — preventing supply chain attacks where the CDN serves malicious code.
+The browser will refuse to execute the bundle if its content does not match the declared hash. Users can verify the deployed build against the GitHub source using the **Verify build** option in the app menu (⋮ → Verify build).
+
+Source code: [trustgram-crypto on GitHub](https://github.com/TrustGram/trustgram-crypto) — also directly accessible from the app via ⋮ → Encryption source code.
 
 ---
 

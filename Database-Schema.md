@@ -193,7 +193,14 @@ graph TD
 
 ## Alembic Migrations
 
-Schema changes are version-controlled with Alembic:
+Schema changes are version-controlled with Alembic.
+
+### Applied migrations
+
+| Version | Description |
+|---------|-------------|
+| `001_initial` | Initial schema — users, public_bundles, one_time_keys, messages, session_requests |
+| `002_fix_id_autoincrement` | Fixed autoincrement on `id` columns for SQLite compatibility |
 
 ```bash
 # Apply all pending migrations

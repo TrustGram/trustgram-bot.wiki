@@ -10,8 +10,7 @@ This page describes how the three TrustGram components are structured, how they 
 graph TB
     subgraph Device["User Device (Browser)"]
         TG["Telegram App\n(menu button)"]
-        UI["trustgram-ui\nCloudflare Pages"]
-        CRYPTO["trustgram-crypto.js\nWeb Crypto API · SRI verified"]
+        UI["trustgram-ui · React + Vite\nCloudflare Pages\ntrustgram-crypto bundled · SRI on assets"]
     end
 
     subgraph BotServer["trustgram-bot — Render"]
@@ -27,9 +26,8 @@ graph TB
     TG_API["Telegram Bot API"]
 
     TG -->|"opens Mini App"| UI
-    UI -->|"loads via SRI"| CRYPTO
-    CRYPTO -->|"HTTPS (ciphertext only)"| KEYS
-    CRYPTO -->|"HTTPS (ciphertext only)"| CHAT
+    UI -->|"HTTPS (ciphertext only)"| KEYS
+    UI -->|"HTTPS (ciphertext only)"| CHAT
     KEYS --> DB
     CHAT --> DB
     AIOGRAM -->|"Bot API calls"| TG_API
