@@ -9,15 +9,17 @@ This page documents the cryptographic protocols used by TrustGram. All cryptogra
 | Purpose | Algorithm | Standard |
 | --- | --- | --- |
 | Key exchange | ECDH P-256 | NIST SP 800-56A |
-| Session establishment | X3DH per message (stateless) | Signal Protocol |
+| Initial session | X3DH (Extended Triple Diffie-Hellman) | Signal Protocol |
+| Ongoing session | Double Ratchet (persisted per-contact state) | Signal Protocol |
+| Pre-key signing | ECDSA P-256 (separate signing key) | NIST FIPS 186 |
 | Key derivation | HKDF with SHA-256 | RFC 5869 |
 | Symmetric encryption | AES-256-GCM | NIST FIPS 197 |
-| Forward secrecy | Fresh X3DH + OTK consumed per message | — |
+| Traffic-analysis defence | Bucket padding (`TGP1` framed plaintext) | — |
 | Key storage | IndexedDB + `extractable: false` | Web Crypto API |
-| Peer verification | Safety Numbers (SHA-256 fingerprint) | Signal-inspired |
+| Peer verification | Safety Numbers + TOFU pinning (SHA-256 fingerprint) | Signal-inspired |
 | Server auth | HMAC-SHA256 (Telegram `initData`) | Telegram spec |
 
-All client-side cryptography uses only the browser's built-in **Web Crypto API** — no third-party crypto library is needed or trusted.
+All client-side cryptography uses only the browser's built-in **Web Crypto API** — no third-party crypto library is needed or trusted. The full protocol implementation lives in [`trustgram-crypto`](https://github.com/TrustGram/trustgram-crypto/wiki); this page is a high-level overview.
 
 ---
 
@@ -27,16 +29,19 @@ X3DH allows Alice to start an encrypted conversation with Bob **without Bob bein
 
 ### Key Types
 
+Note that the **identity key** (ECDH, for key agreement) and the **signing key** (ECDSA, for signatures) are two distinct long-term keys. The signing key — not the identity key — signs the pre-key.
+
 ```mermaid
 graph LR
     subgraph Bob_Keys["Bob's Key Material"]
-        IK["Identity Key (IK)\nLong-term ECDH P-256\nstored in IndexedDB"]
-        SPK["Signed Pre-Key (SPK)\nMedium-term ECDH P-256\nrotated periodically"]
-        SIG["SPK Signature\nIK signs SPK\nproves ownership"]
+        IK["Identity Key (IK)\nLong-term ECDH P-256\nkey agreement"]
+        SGN["Signing Key\nLong-term ECDSA P-256\ntrust anchor"]
+        SPK["Signed Pre-Key (SPK)\nMedium-term ECDH P-256\nrotated ~weekly"]
+        SIG["SPK Signature\nSigning Key signs SPK\nproves ownership"]
         OTK["One-Time Pre-Key (OTK)\nShort-term ECDH P-256\nconsumed once per session"]
     end
 
-    IK -->|"signs"| SIG
+    SGN -->|"signs"| SIG
     SIG -->|"verifies"| SPK
 ```
 
@@ -98,24 +103,30 @@ HKDF provides **key separation** — even though all keys derive from the same s
 
 ---
 
-## Per-Message Forward Secrecy
+## Double Ratchet — Forward Secrecy & Break-In Recovery
 
-Every message uses a **fresh X3DH session** — a new ephemeral key (EK) is generated and a new OTK is consumed from Bob's pool on each send. There is no persistent ratchet state between messages.
+X3DH only establishes the **first** shared secret. From there the conversation runs on the **Double Ratchet**: each contact has persistent ratchet state (root key, sending/receiving chain keys, DH ratchet keypair) saved per-contact in IndexedDB (`ratchetStore`).
 
 ```mermaid
 graph LR
-    M1["Message 1\nEK₁ + OTK₁ → masterSecret₁\nAES-GCM encrypt → delete"]
-    M2["Message 2\nEK₂ + OTK₂ → masterSecret₂\nAES-GCM encrypt → delete"]
-    M3["Message 3\nEK₃ + OTK₃ → masterSecret₃\nAES-GCM encrypt → delete"]
-
-    M1 --> M2 --> M3
+    X3DH["X3DH master_secret"] --> ROOT["Root key"]
+    ROOT --> CK1["Chain key → msg key 1"]
+    ROOT --> CK2["Chain key → msg key 2"]
+    CK1 -. "DH ratchet step on reply" .-> ROOT2["New root key"]
+    ROOT2 --> CK3["Chain key → msg key 3"]
 ```
 
 ### Properties
 
-- **Per-message forward secrecy** — Each message has a unique ephemeral key and master secret. Compromising one message's key reveals nothing about others.
-- **OTK consumption** — The server deletes the OTK after it is fetched. Bob's client removes the corresponding private key after successful decryption (`consumeOTK`).
-- **No-OTK fallback** — If Bob's OTK pool is empty, the session is established with 3 DH operations instead of 4 (no DH4). Security is slightly reduced but messaging continues uninterrupted.
+- **Forward secrecy** — every message gets a unique message key derived from a ratcheting chain key. Compromising one message key reveals nothing about earlier ones.
+- **Break-in recovery (future secrecy)** — a DH ratchet step on each reply introduces fresh entropy, so an attacker who steals current state loses the ability to read messages once the ratchet turns.
+- **Out-of-order delivery** — skipped message keys are cached so messages arriving out of order still decrypt. The cache is bounded (max 500 skipped keys) to prevent unbounded memory growth from a malicious gap.
+- **OTK consumption** — the server deletes the OTK on fetch; the sender consumes it for the initial X3DH only.
+- **No-OTK fallback** — if Bob's OTK pool is empty, the initial X3DH uses 3 DH operations instead of 4 (no DH4); messaging continues uninterrupted.
+
+### Pre-Key Rotation Recovery
+
+When Bob rotates his signed pre-key, in-flight messages encrypted to the *old* pre-key must still decrypt. Bob retains recently retired pre-keys (`oldSignedPreKeys`); on an incoming initial message his client tries the current pre-key, then each retired one (`acceptSessionAndDecryptFirstMessage`). See the [crypto wiki](https://github.com/TrustGram/trustgram-crypto/wiki/Cryptography).
 
 ---
 
@@ -129,6 +140,10 @@ Each message is encrypted with:
 - **Authentication tag:** 128 bits (ensures ciphertext integrity)
 
 Any tampering with the ciphertext is detected by the GCM authentication tag before decryption is attempted.
+
+### Bucket Padding (Traffic-Analysis Defence)
+
+Before encryption, the plaintext is wrapped in a `TGP1`-magic frame and padded up to the next size bucket (256 B → … → 1 MiB), so ciphertext length leaks only a coarse bucket rather than the exact message size. On decrypt the padding is stripped; if the magic prefix is absent (a pre-upgrade message) the buffer is returned as-is for wire compatibility. This is why `encrypted_payload` is capped at **2 MiB** server-side rather than 1 MiB.
 
 ---
 
@@ -148,16 +163,15 @@ With `extractable: false`, the raw key bytes **cannot be accessed by JavaScript*
 
 ---
 
-## Safety Numbers
+## Safety Numbers & TOFU Pinning
 
-Users can verify they are communicating with the right person by comparing **Safety Numbers** out-of-band (voice call, in person, etc.).
-
-```javascript
-const fingerprint = SHA-256(sort([myPublicKey, theirPublicKey]).join(""))
-// Displayed as groups: "1234 5678 9012 3456 ..."
-```
+Users can verify they are communicating with the right person by comparing **Safety Numbers** out-of-band (voice call, in person, etc.). The fingerprint is a SHA-256 over both parties' long-term keys, displayed as grouped digits ("1234 5678 9012 …").
 
 If both parties' Safety Numbers match, no man-in-the-middle attack is occurring — the server did not substitute keys.
+
+On top of manual verification, the client does **Trust On First Use (TOFU)** pinning. The first time a contact's fingerprint is seen it is pinned in IndexedDB. If a later bundle fetch yields a *different* fingerprint, the client raises a **key-change alert** (red modal) and refuses to silently continue — the user must explicitly trust the new key, which also resets the ratchet. This catches a malicious server swapping keys mid-conversation, even for users who never manually compare Safety Numbers.
+
+> TOFU pinning needs the full bundle (including the signing key), so it engages on the first outgoing send or when the user opens Safety Numbers — inbound-only messages don't carry enough to compute the full fingerprint.
 
 ---
 

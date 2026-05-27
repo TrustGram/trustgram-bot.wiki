@@ -80,6 +80,10 @@ This prevents the `bot_token` from being used directly in the HMAC, adding an ex
 
 The final hash comparison uses `hmac.compare_digest()` (Python stdlib), which runs in constant time regardless of where the strings differ. This prevents **timing attacks** where an attacker could infer the correct hash byte-by-byte by measuring response times.
 
+### Replay Protection (`auth_date`)
+
+A valid signature is not enough — the server also checks the `auth_date` field. Requests whose `auth_date` is older than `INIT_DATA_MAX_AGE_SECONDS` (default 24h), or implausibly far in the future (> 5 min), are rejected with `403 — initData expired`. Telegram refreshes `initData` on every Mini App open, so this bounds the window in which a leaked `initData` (e.g. from logs or a browser extension) could be replayed.
+
 ---
 
 ## FastAPI Dependency Injection
@@ -153,16 +157,36 @@ if not msg or msg.recipient_id != telegram_id:
     raise HTTPException(status_code=404, detail="Message not found")
 ```
 
-A `404` is returned (not `403`) to avoid leaking information about message existence.
+A `404` is returned (not `403`) to avoid leaking information about message existence. Unauthorized attempts are logged at `debug` only, so prod logs never accumulate a who-tried-to-delete-whose-message graph.
 
-### Rate Limiting (Planned)
+### Signed Pre-Key Signature Verification
 
-Protection against:
+The server is a relay, but it does verify one cryptographic property: that a signed pre-key is actually signed by the user's long-term **signing key**. `verify_spk_signature` (`app/core/spk_verify.py`) converts the WebCrypto raw `r‖s` signature to DER and validates it as P-256 ECDSA.
 
-- Key-exhaustion attacks (draining all one-time pre-keys by repeated `GET /keys/{id}`).
-- Inbox flooding (sending unlimited messages to a victim).
+- `POST /keys/register` verifies against the `signing_key` in the request.
+- `PUT /keys/spk` verifies against the `signing_key` **already stored** — so only a client holding the matching private signing key can rotate a pre-key. An attacker who hijacks a session token cannot push their own pre-key.
 
-This will be implemented at the FastAPI middleware layer or via Render's edge capabilities.
+Receivers independently re-verify; server-side rejection is defence-in-depth that keeps the OTK pool and storage clean.
+
+### Rate Limiting
+
+Implemented with **SlowAPI**, enforced per-route via `@limiter.limit(...)`. Representative limits: `register` 20/hour, key fetch 20/minute, `spk`/`otk` 10/hour, `send` 60/minute, `inbox` 120/minute, `delete` 300/minute, `feedback` 5/minute. Exceeding a limit returns `429`. Counters live in `RATE_LIMIT_STORAGE_URI` (in-memory by default; Redis for multi-worker). This bounds key-exhaustion (draining OTKs by repeated bundle fetches) and inbox-flooding attacks.
+
+### Inbox TTL — Bounding Forensic Exposure
+
+Stored ciphertext is unreadable, but the server still minimises how long it holds blobs. A background sweeper purges a message when it is older than 30 days if never fetched, **or** 60 minutes after its first inbox delivery (`first_fetched_at`). See [Database Schema](Database-Schema#messages). This limits the data recoverable from a disk image taken between delivery and the recipient's explicit `DELETE`.
+
+### Metadata-Minimal Logging
+
+`POST /chat/send` logs only `"Message relayed"` — it never writes the `(sender, recipient)` pair anywhere. The communication graph is exactly what a disk-level adversary would want, so it is deliberately kept out of logs.
+
+### Webhook Authentication
+
+When `TELEGRAM_WEBHOOK_SECRET` is set, the `/webhook` route rejects any delivery whose `X-Telegram-Bot-Api-Secret-Token` header doesn't match — returning `404` so the route looks non-existent. The bad-token warning is throttled so sustained scanning can't flood logs.
+
+### Feedback Privacy
+
+`POST /feedback` relays bug reports to the admin chat and **persists nothing**. By contract it carries only what the user typed plus client metadata (version, platform) — never message content or key material. The report is sent as plain text (no `parse_mode`), so user-supplied text cannot inject markup.
 
 ### HTTPS Only
 

@@ -12,17 +12,24 @@ This page tracks planned features, improvements, and known limitations of `trust
 The MVP is a functional **Zero-Trust Key Server and Encrypted Message Relay** with:
 
 - ✅ X3DH public key bundle management (register, fetch, rotate, refill OTKs)
+- ✅ Server-side signed-pre-key signature verification (register + rotate)
 - ✅ Encrypted message relay with store-and-forward inbox
+- ✅ Throttled Telegram push notifications on new message
+- ✅ Per-route rate limiting (SlowAPI)
+- ✅ OTK pool count endpoint (`GET /keys/otk/count`)
+- ✅ Dual-TTL message cleanup (30-day inbox + 60-min post-fetch)
+- ✅ Bug-report relay endpoint (`POST /feedback` → admin chat)
 - ✅ Telegram Mini App menu button integration
-- ✅ Telegram `initData` HMAC authentication
+- ✅ Telegram `initData` HMAC authentication + `auth_date` replay window
+- ✅ Authenticated Telegram webhook (secret-token header)
+- ✅ Docs access gating (`X-Docs-Key`) on production
 - ✅ PostgreSQL production database with async driver (asyncpg)
-- ✅ Alembic schema migrations (version-controlled)
+- ✅ Alembic schema migrations (version-controlled, 001–008)
 - ✅ Docker containerization with Docker Compose
 - ✅ CI/CD pipelines (GitHub Actions: lint, test, release, version bump)
-- ✅ Full automated test suite (unit + integration, 98% coverage)
+- ✅ Full automated test suite (unit + integration, 121 tests, ~99% coverage)
 - ✅ Render hosting with automatic deployment from `main`
 - ✅ FastAPI interactive docs (Swagger UI + ReDoc)
-- ✅ Telegram authentication integration
 
 ---
 
@@ -55,47 +62,17 @@ gantt
 
 ## v0.2 — Notifications & Protection
 
-### 📋 Telegram Push Notifications
+### ✅ Telegram Push Notifications
 
-When Alice sends a message to Bob, the bot should proactively notify Bob via Telegram so he knows to open the Mini App.
+When Alice sends a message, the bot pushes a content-free notification to the recipient (`chat.py`, `POST /chat/send`). Delivery is throttled to **once per minute per (sender, recipient) pair** so rapid follow-ups don't spam, and `TelegramForbiddenError` (recipient never started the bot) is swallowed so the send never fails.
 
-**Implementation sketch:**
+### ✅ Rate Limiting
 
-```python
-# In chat.py — POST /chat/send
-# TODO: after storing the message, send a Telegram notification:
-await bot.send_message(
-    chat_id=body.recipient_id,
-    text="📨 You have a new encrypted message in TrustGram.",
-)
-```
+Implemented with [`slowapi`](https://github.com/laurentS/slowapi), enforced per-route via `@limiter.limit(...)`. Counters live in `RATE_LIMIT_STORAGE_URI` (in-memory by default, Redis for multi-worker). Bounds both key-exhaustion (repeated bundle fetches) and inbox-flooding.
 
-**Considerations:**
+### ✅ OTK Low-Level Alerts
 
-- The bot can only message users who have started it (`/start` or opening the Mini App).
-- Notification text must never reveal sender identity or message content.
-- Requires the `bot` instance to be accessible inside the route (dependency injection via `app.state`).
-
-### 📋 Rate Limiting
-
-Protection against:
-
-- **Key exhaustion attacks** — draining Bob's one-time pre-key pool by repeatedly calling `GET /api/v1/keys/{id}`.
-- **Inbox flooding** — sending unlimited messages to a victim.
-
-Implementation options:
-
-- FastAPI middleware using [`slowapi`](https://github.com/laurentS/slowapi) (per-user rate limits keyed on `telegram_id`).
-- Render edge rate limiting (simpler but less granular).
-
-### 📋 OTK Low-Level Alerts
-
-When Bob's one-time pre-key pool drops below a threshold (e.g. fewer than 5 remaining), the server should alert the Mini App so it can proactively refill.
-
-**Options:**
-
-- Include `otk_count` in the `GET /keys/{id}` response.
-- Add a `GET /api/v1/keys/status` endpoint that returns the caller's pool size.
+`GET /api/v1/keys/otk/count` returns the caller's remaining pool size. The client polls it and refills when it drops below its threshold (currently 10).
 
 ---
 
@@ -141,17 +118,24 @@ Upgrade the Render service from Free to a paid tier with:
 
 ## v1.0 — Security Hardening
 
-### 📋 Key Expiry and Rotation Policy
+### ✅ Signed Pre-Key Rotation
 
-- Enforce a maximum age for signed pre-keys (e.g. rotate every 7 days).
-- Server-side tracking of `signed_pre_key` upload timestamp.
-- Reject bundles with an expired signed pre-key in `GET /keys/{id}`.
+- The client rotates its signed pre-key roughly weekly via `PUT /keys/spk`, retaining recently retired pre-keys so in-flight messages still decrypt.
+- The server verifies each rotation's signature against the stored long-term signing key — only the legitimate client can rotate.
+- 📋 *Still planned:* server-side rejection of an over-age signed pre-key at fetch time.
 
-### 📋 Message TTL (Time-to-Live)
+### ✅ Message TTL (Time-to-Live)
 
-- Automatically delete messages that have been sitting in an inbox for more than N days.
-- Prevents unbounded inbox growth for users who never come back online.
-- Configurable via environment variable: `MESSAGE_TTL_DAYS`.
+- A background sweeper (`app/core/cleanup.py`) deletes messages older than 30 days if never fetched, **or** 60 minutes after first delivery (`first_fetched_at`).
+- Bounds inbox growth for absent users and limits forensic exposure after delivery.
+- TTLs are module constants (`INBOX_TTL_DAYS`, `POST_FETCH_TTL_MINUTES`).
+
+### ✅ Client-Side Hardening (delivered in `trustgram-ui` / `trustgram-crypto`)
+
+- TOFU fingerprint pinning with key-change alerts.
+- Bucket padding of plaintext (traffic-analysis defence).
+- PIN lock with a failed-attempt cooldown ladder and 4/6-digit option.
+- Encrypted backups with PBKDF2-600k and per-export random salt.
 
 ### 📋 Admin Dashboard / Monitoring
 

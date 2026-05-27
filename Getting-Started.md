@@ -136,7 +136,7 @@ curl http://127.0.0.1:8000/health
 Expected response:
 
 ```json
-{"status": "ok", "service": "TrustGram"}
+{"status": "ok", "service": "TrustGram", "version": "1.2.3"}
 ```
 
 ---
@@ -152,11 +152,15 @@ With the server running, open your browser:
 
 Both are auto-generated from the FastAPI route definitions. Use Swagger UI to call endpoints interactively.
 
----
+### Authenticating local requests
 
-Then in Swagger UI, leave the `X-Init-Data` header empty and all endpoints will respond as the mock user.
+There is **no auth-bypass flag** — every `/api/v1/` endpoint requires a valid `X-Init-Data` header. For local testing, generate a valid header with the [CLI Auth Generator](CLI-Auth-Generator):
 
-> ⚠️ **Never deploy with `DEBUG=true`** — this disables real authentication.
+```bash
+python scripts/gen_auth.py --user-id 123456 --username my_dev_user
+```
+
+Paste the output into the `X-Init-Data` field in Swagger UI (or pass it as a header to `curl`).
 
 ---
 
